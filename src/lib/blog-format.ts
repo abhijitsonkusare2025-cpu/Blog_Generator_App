@@ -8,9 +8,18 @@ export type ParsedBlog = {
   content_md: string;
 };
 
+/** Removes a ```markdown fence the model sometimes wraps its whole answer in. */
+function unwrapFence(raw: string): string {
+  return raw
+    .replace(/^﻿/, "")
+    .trimStart()
+    .replace(/^```(?:markdown|md)?[ \t]*\r?\n/i, "")
+    .replace(/\r?\n```\s*$/, "");
+}
+
 /** Splits the generated text into front matter fields and the Markdown body. */
 export function parseGeneratedBlog(raw: string): ParsedBlog {
-  const text = raw.replace(/^﻿/, "").trimStart();
+  const text = unwrapFence(raw);
   const match = text.match(/^---\s*\n([\s\S]*?)\n---\s*\n?/);
 
   const fields: Record<string, string> = {};
@@ -45,7 +54,7 @@ export function parseGeneratedBlog(raw: string): ParsedBlog {
 
 /** Text that is still inside the front matter while streaming. */
 export function stripFrontMatterForPreview(raw: string): string {
-  const text = raw.trimStart();
+  const text = unwrapFence(raw);
   if (!text.startsWith("---")) return text;
   const end = text.indexOf("\n---", 3);
   if (end === -1) return "";
@@ -82,6 +91,8 @@ export function replaceSection(markdown: string, heading: string, replacement: s
     }
   }
 
-  const cleaned = replacement.trim().split("\n");
+  // Keep the original heading if the model returned only the section body.
+  const body = unwrapFence(replacement).trim();
+  const cleaned = (/^#{1,6}\s/.test(body) ? body : `${lines[start].trim()}\n\n${body}`).split("\n");
   return [...lines.slice(0, start), ...cleaned, "", ...lines.slice(end)].join("\n").replace(/\n{3,}/g, "\n\n");
 }

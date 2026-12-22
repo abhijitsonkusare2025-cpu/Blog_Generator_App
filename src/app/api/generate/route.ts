@@ -1,4 +1,4 @@
-import { streamText, BLOG_MODEL } from "@/lib/ai/anthropic";
+import { aiConfigProblem, streamText, BLOG_MODEL } from "@/lib/ai/anthropic";
 import { BLOG_SYSTEM, buildBlogPrompt, buildSectionPrompt } from "@/lib/ai/prompts";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -13,17 +13,25 @@ export async function POST(request: Request) {
     return Response.json({ error: "Please sign in to generate blogs." }, { status: 401 });
   }
 
+  const body: unknown = await request.json().catch(() => null);
+  if (body === null || typeof body !== "object") {
+    return Response.json({ error: "Invalid request body" }, { status: 400 });
+  }
+  const parsed = generateRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return Response.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+  }
+
+  // Only real generation attempts count toward the limit (not invalid input or a misconfigured key).
+  const configProblem = aiConfigProblem();
+  if (configProblem) return Response.json({ error: configProblem }, { status: 503 });
+
   const limit = rateLimit(`generate:${user?.id ?? clientKey(request)}`, 10, 60 * 60 * 1000);
   if (!limit.ok) {
     return Response.json(
       { error: `Generation limit reached. Try again in ${Math.ceil(limit.retryAfter / 60)} minutes.` },
       { status: 429, headers: { "Retry-After": String(limit.retryAfter) } },
     );
-  }
-
-  const parsed = generateRequestSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) {
-    return Response.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
   }
 
   const data = parsed.data;

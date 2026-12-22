@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/form";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { isSupabaseConfigured, supabaseAnonKey, supabaseKeyProblem, supabaseUrl } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -24,14 +24,22 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(params.get("error") ? "Sign-in failed. Please try again." : null);
+  const googleEnabled = useGoogleEnabled();
 
   if (!isSupabaseConfigured) {
     return (
       <Card className="mt-8 p-6 text-sm">
         <p className="font-semibold">Accounts aren&apos;t set up yet</p>
         <p className="mt-2 text-muted-foreground">
-          Add <code>NEXT_PUBLIC_SUPABASE_URL</code> and <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to enable sign-in and
-          saving. You can still try the generator without an account.
+          {supabaseKeyProblem ? (
+            <>{supabaseKeyProblem} </>
+          ) : (
+            <>
+              Add <code>NEXT_PUBLIC_SUPABASE_URL</code> and <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to enable sign-in
+              and saving.{" "}
+            </>
+          )}
+          You can still try the generator without an account.
         </p>
         <Button className="mt-4 w-full" onClick={() => router.push("/dashboard/new")}>
           Try the generator
@@ -73,6 +81,7 @@ export function LoginForm() {
 
   async function signInWithGoogle() {
     setError(null);
+    if (googleEnabled === false) return setError("Google sign-in isn't available yet. Please use email.");
     const { error } = await createClient().auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: callbackUrl() },
@@ -99,13 +108,18 @@ export function LoginForm() {
         ))}
       </div>
 
-      <Button variant="outline" className="mt-6 w-full" onClick={signInWithGoogle}>
-        <GoogleIcon /> Continue with Google
-      </Button>
-
-      <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
-        <span className="h-px flex-1 bg-border" /> or with email <span className="h-px flex-1 bg-border" />
-      </div>
+      {googleEnabled !== false ? (
+        <>
+          <Button variant="outline" className="mt-6 w-full" onClick={signInWithGoogle} disabled={googleEnabled === null}>
+            <GoogleIcon /> Continue with Google
+          </Button>
+          <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
+            <span className="h-px flex-1 bg-border" /> or with email <span className="h-px flex-1 bg-border" />
+          </div>
+        </>
+      ) : (
+        <div className="mt-6" />
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
@@ -143,6 +157,28 @@ export function LoginForm() {
       </form>
     </Card>
   );
+}
+
+/**
+ * Whether Google sign-in is switched on in Supabase (null while checking). Without this check, a disabled
+ * provider sends the user to a raw "Unsupported provider" JSON error page.
+ */
+function useGoogleEnabled(): boolean | null {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let cancelled = false;
+    fetch(`${supabaseUrl}/auth/v1/settings`, { headers: { apikey: supabaseAnonKey } })
+      .then((res) => (res.ok ? (res.json() as Promise<{ external?: Record<string, boolean> }>) : null))
+      .then((settings) => {
+        if (!cancelled) setEnabled(settings ? Boolean(settings.external?.google) : true);
+      })
+      .catch(() => !cancelled && setEnabled(true)); // Unknown: keep the button; Supabase reports errors itself.
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return enabled;
 }
 
 function GoogleIcon() {

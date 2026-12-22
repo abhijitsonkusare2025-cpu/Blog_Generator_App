@@ -16,6 +16,23 @@ export function getAnthropic(): Anthropic {
   return client;
 }
 
+/**
+ * A user-facing problem with the API key, checked before calling the API, or null when it looks usable.
+ * A key that is clearly not an Anthropic key is never sent to the API.
+ */
+export function aiConfigProblem(): string | null {
+  const key = process.env.ANTHROPIC_API_KEY?.trim();
+  if (!key) {
+    return process.env.NODE_ENV === "production"
+      ? "The AI service is not set up yet: ANTHROPIC_API_KEY is missing on the server."
+      : null; // Locally the SDK can also use an `ant auth login` profile.
+  }
+  if (!key.startsWith("sk-ant-")) {
+    return "ANTHROPIC_API_KEY is not an Anthropic API key (those start with sk-ant-). Create one at console.anthropic.com.";
+  }
+  return null;
+}
+
 type StreamParams = Parameters<Anthropic["beta"]["messages"]["stream"]>[0];
 
 /**
@@ -26,6 +43,12 @@ export function streamText(
   params: Omit<StreamParams, "betas" | "fallbacks">,
   onComplete?: (fullText: string) => Promise<void>,
 ): Response {
+  const problem = aiConfigProblem();
+  if (problem) {
+    console.error(`[ai] ${problem}`);
+    return Response.json({ error: problem }, { status: 503 });
+  }
+
   const encoder = new TextEncoder();
 
   const body = new ReadableStream<Uint8Array>({
@@ -57,6 +80,7 @@ export function streamText(
 
         if (onComplete && full.trim()) await onComplete(full);
       } catch (error) {
+        console.error("[ai] stream failed:", error);
         controller.enqueue(encoder.encode(`\n\n[[error]] ${describeError(error)}`));
       } finally {
         controller.close();
@@ -74,7 +98,13 @@ export function streamText(
 
 function describeError(error: unknown): string {
   if (error instanceof Anthropic.AuthenticationError) {
-    return "The AI service is not configured. Set ANTHROPIC_API_KEY on the server.";
+    return "The AI service rejected the API key. Check ANTHROPIC_API_KEY on the server.";
+  }
+  if (error instanceof Anthropic.PermissionDeniedError) {
+    return "This API key can't use the AI model. Check your Anthropic plan and billing.";
+  }
+  if (error instanceof Anthropic.APIConnectionError) {
+    return "Could not connect to the AI service. Please try again in a moment.";
   }
   if (error instanceof Anthropic.RateLimitError) {
     return "The AI service is busy right now. Please try again in a minute.";
@@ -86,7 +116,7 @@ function describeError(error: unknown): string {
     return `The AI service returned an error (${error.status ?? "unknown"}). Please try again.`;
   }
   if (error instanceof Anthropic.AnthropicError) {
-    return "Could not reach the AI service. Check that ANTHROPIC_API_KEY is set.";
+    return "The AI service is not set up: ANTHROPIC_API_KEY is missing on the server.";
   }
   return "Something went wrong while generating. Please try again.";
 }

@@ -38,16 +38,21 @@ export const generateRequestSchema = z.discriminatedUnion("mode", [
   }),
 ]);
 
+// The client sends at most CHAT_HISTORY_LIMIT messages. Assistant replies can be long (up to ~4k tokens),
+// so they get a higher cap than what a user can type.
+export const CHAT_HISTORY_LIMIT = 20;
+export const CHAT_USER_MAX = 8_000;
+
 export const chatRequestSchema = z.object({
   messages: z
     .array(
-      z.object({
-        role: z.enum(["user", "assistant"]),
-        content: z.string().trim().min(1).max(8_000),
-      }),
+      z.discriminatedUnion("role", [
+        z.object({ role: z.literal("user"), content: z.string().trim().min(1).max(CHAT_USER_MAX) }),
+        z.object({ role: z.literal("assistant"), content: z.string().trim().min(1).max(30_000) }),
+      ]),
     )
     .min(1)
-    .max(40),
+    .max(CHAT_HISTORY_LIMIT),
 });
 
 export const saveBlogSchema = z.object({
