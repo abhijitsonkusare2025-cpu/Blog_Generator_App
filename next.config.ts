@@ -18,7 +18,7 @@ const nextConfig: NextConfig = {
 function assertNoPublicSecrets() {
   const leaks = Object.entries(process.env)
     .filter(([name]) => name.startsWith("NEXT_PUBLIC_"))
-    .filter(([, value]) => /^\s*(sb_secret_|sk-ant-|sk_live_|postgres(ql)?:\/\/)/.test(value ?? ""))
+    .filter(([, value]) => /^\s*(sb_secret_|sk-|sk_live_|postgres(ql)?:\/\/)/.test(value ?? ""))
     .map(([name]) => name);
   if (leaks.length) {
     throw new Error(
