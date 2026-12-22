@@ -3,14 +3,16 @@
 AI-powered blog generator. Client users generate blog posts, review and cross-check them, then publish them.
 Primary topic: **AI services automation in small and medium-scale industries (SMEs): why it is required.**
 
-> Status: planning only. Do not scaffold or build until the user explicitly asks.
+> Status: MVP built (app name in the UI: **BlogForge AI**). See "Project structure" below.
+
+@AGENTS.md
 
 ## Stack
-- **Framework:** Next.js (App Router, TypeScript, Server Components by default)
+- **Framework:** Next.js 16 (App Router, TypeScript, Server Components by default). Cache Components is on: any read of cookies/params must sit inside `<Suspense>`. Auth/session refresh lives in `src/proxy.ts` (Next 16 renamed middleware to proxy).
 - **Backend/DB/Auth/Storage:** Supabase (Postgres, Auth, Row Level Security, Storage for images)
 - **AI:** Claude via the Anthropic SDK (`@anthropic-ai/sdk`), called only from server code (Route Handlers / Server Actions)
   - Blog generation: `claude-opus-5-5`; chatbot: `claude-sonnet-5-5` (faster, cheaper)
-- **Styling/UI:** Tailwind CSS + shadcn/ui, lucide-react icons, Framer Motion for subtle animation
+- **Styling/UI:** Tailwind CSS v4 + shadcn-style components written by hand in `src/components/ui` (cva + `cn`), lucide-react icons, `motion` (Framer Motion) for subtle animation, next-themes for dark mode, sonner for toasts
 - **Deploy:** Vercel (preview deploys per branch, env vars set in the Vercel dashboard)
 
 ## Core rules
@@ -83,6 +85,16 @@ Generated posts on this topic should cover:
 - `ANTHROPIC_API_KEY` (server only)
 - `NEXT_PUBLIC_WHATSAPP_NUMBER` (international format, digits only)
 - `NEXT_PUBLIC_SITE_URL`
+
+## Project structure
+- `src/app/(site)/` public pages: landing (`page.tsx`), `login`, `blog/[slug]` (public post)
+- `src/app/dashboard/` signed-in area: blog list, `new` (generator), `blogs/[id]` (editor + review), `actions.ts` (server actions)
+- `src/app/api/generate`, `src/app/api/chat` streaming Claude route handlers
+- `src/lib/ai/` Claude client, streaming helper, prompts (SME topic guide lives in `prompts.ts`)
+- `src/lib/analysis.ts` cross-check (SEO score, readability, claims to verify); `src/lib/blog-format.ts` parsing and section replace
+- `src/lib/supabase/` browser/server clients; `supabase/migrations/` schema + RLS
+- `src/components/chat/chat-widget.tsx` chatbot; `src/components/whatsapp.tsx` WhatsApp button/links
+- Without Supabase env vars the app still runs: generator and chat work, saving and sign-in are off.
 
 ## Workflow
 - Run `npm run lint` and `npm run build` before considering a task done.
