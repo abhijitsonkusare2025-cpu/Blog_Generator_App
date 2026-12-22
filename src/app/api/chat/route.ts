@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   }
 
   // The API requires the conversation to start with a user turn.
-  const messages = parsed.data.messages.slice(-20);
+  const messages = [...parsed.data.messages];
   while (messages.length && messages[0].role !== "user") messages.shift();
   const last = messages.at(-1);
   if (!last || last.role !== "user") {

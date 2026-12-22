@@ -1,0 +1,3 @@
+# Never upload local env files; set env vars in the Vercel dashboard
+.env*
+!.env.example

@@ -111,7 +111,8 @@ export function Editor({
   // Ctrl/Cmd + S saves.
   const saveRef = useRef(save);
   useEffect(() => {
-    saveRef.current = save;
+    // Nothing to save (or a save in flight): don't create an empty version.
+    saveRef.current = dirty && !saving ? save : () => {};
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -668,7 +669,8 @@ function RegenerateModal({
   const [instructions, setInstructions] = useState("");
   const [result, setResult] = useState("");
   const [busy, setBusy] = useState(false);
-  const selected = heading || sections[0]?.heading || "";
+  // The chosen heading may disappear after edits; fall back to the first section.
+  const selected = sections.some((s) => s.heading === heading) ? heading : (sections[0]?.heading ?? "");
 
   async function run() {
     setBusy(true);

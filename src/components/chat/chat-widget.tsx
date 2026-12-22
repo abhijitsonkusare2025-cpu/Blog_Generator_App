@@ -10,6 +10,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/client";
 import type { ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { CHAT_HISTORY_LIMIT, CHAT_USER_MAX } from "@/lib/validation";
 
 const WELCOME: ChatMessage = {
   role: "assistant",
@@ -42,12 +43,16 @@ export function ChatWidget() {
     const supabase = createClient();
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) return;
+    // Newest 40, shown oldest first.
     const { data } = await supabase
       .from("chat_messages")
       .select("role, content")
-      .order("created_at", { ascending: true })
+      .order("created_at", { ascending: false })
       .limit(40);
-    if (data?.length) setMessages((prev) => (prev.length === 1 ? [WELCOME, ...(data as ChatMessage[])] : prev));
+    if (data?.length) {
+      const saved = (data as ChatMessage[]).reverse();
+      setMessages((prev) => (prev.length === 1 ? [WELCOME, ...saved] : prev));
+    }
   }
 
   useEffect(() => {
@@ -77,7 +82,8 @@ export function ChatWidget() {
 
     try {
       // The welcome message is UI only; the API needs the conversation to start with the user.
-      const payload = history.filter((m) => m !== WELCOME && m.content.trim());
+      // Send only the recent context; the API caps the history length.
+      const payload = history.filter((m) => m !== WELCOME && m.content.trim()).slice(-CHAT_HISTORY_LIMIT);
       await postAndStream(
         "/api/chat",
         { messages: payload },
@@ -208,6 +214,7 @@ export function ChatWidget() {
                   void send(input);
                 }
               }}
+              maxLength={CHAT_USER_MAX}
               placeholder="Ask about blogs or AI automation…"
               className="max-h-32 min-h-10 flex-1 resize-none rounded-lg border bg-background px-3 py-2 text-sm focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             />
